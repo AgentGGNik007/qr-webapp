@@ -4,4 +4,4 @@ vendor/
 vorlage/
 claudeanweisungen/
 testdaten/
-dist/
+/dist/
