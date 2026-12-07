@@ -20,7 +20,7 @@ Die QR-Webapp wurde entwickelt um die Reichweite von Community-Veranstaltungen a
 
 - **Backend:** PHP 8.3, SQLite, Composer
 - **Frontend:** Vanilla JS, Chart.js 4.4.1, CSS Custom Properties (4 Themes, WCAG AAA)
-- **Server:** Apache 2.4, Ubuntu, Contabo VDS
+- **Server:** Docker (nginx + PHP-FPM) hinter Traefik, Contabo VDS
 - **Tracking:** Shlink (selbstgehostet, Docker) mit anonymisiertem Link-Tracking
 - **Sicherheit:** Cloudflare Proxy, Zero Trust (Google OIDC), HSTS, Security-Header
 - **E-Mail:** PHPMailer + Brevo SMTP
@@ -43,7 +43,7 @@ Die URL wird nicht nur auf Erreichbarkeit geprüft, sondern verifiziert über di
 
 ## Architektur
 ```
-Browser → Cloudflare Proxy → Apache → PHP
+Browser → Cloudflare Proxy → Traefik → nginx → PHP-FPM
                 ↓
          Zero Trust (nur /zero-trust/*)
                 ↓
@@ -70,20 +70,106 @@ Browser → Cloudflare Proxy → Apache → PHP
 - Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO
 - AV-Verträge mit Contabo und Cloudflare
 
-## Entwicklung
-```bash
-# Git deploy
-cd /var/www/qr-webapp && git pull
+## Deployment
 
-# Apache reload
-sudo apache2ctl -t && sudo systemctl reload apache2
+Das Image `ghcr.io/agentggnik007/qr-webapp` enthält den gesamten Code, rembg samt u2net-Modell und den Cron-Runner (nur `linux/amd64`, ca. 2 GB). Auf dem Server braucht es nur `docker-compose.yml` und `/opt/qr-stack`.
 
-# Logs live
-sudo tail -f /var/log/apache2/qr.framenode.net_access.log
+### Voraussetzungen
 
-# Git push (als niklas)
-sudo -u niklas git -C /var/www/qr-webapp push origin dev
+- Docker mit Compose ab v2.20
+- Externes Netz `traefik` und Traefik mit Entrypoint `websecure`, Certresolver `letsencrypt` und Middleware `cf-allowlist@file`
+- DNS für `qr.framenode.net` und `shlink.qr.framenode.net`
+
+### Datenlayout
+
+| Pfad | Inhalt | Eigentümer (setzt der Stack beim Start) |
+|------|--------|------------|
+| `/opt/qr-stack/.env` | alle Secrets, muss vor dem Start existieren | beliebig, z. B. `root:root 0600` |
+| `/opt/qr-stack/data/` | `app.sqlite`, `uploads/`, `tmp/` | UID 33 (www-data) |
+| `/opt/qr-stack/qr-assets/` | generierte QR-Codes | UID 33 |
+| `/opt/qr-stack/shlink/` | `database.sqlite` sowie Shlink-Cache und -Logs | UID 1001 |
+
+### `.env`
+
 ```
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM=
+SMTP_FROM_NAME=
+NOTIFY_EMAIL=
+SHLINK_API_KEY=
+SHLINK_SHORT_URL=https://shlink.qr.framenode.net/j
+DISCORD_GUILD_ID=
+SHLINK_INITIAL_API_KEY=
+```
+
+Port 465 nutzt SMTPS, jeder andere Port STARTTLS. `SHLINK_INITIAL_API_KEY` wirkt nur bei einer leeren Shlink-Datenbank. Nach Änderungen an der `.env`: `up -d --force-recreate`.
+
+### Start und Update
+
+```bash
+docker compose --env-file /opt/qr-stack/.env pull
+docker compose --env-file /opt/qr-stack/.env up -d
+```
+
+`--env-file` ist nötig, weil Compose daraus `SHLINK_INITIAL_API_KEY` liest. Eine bestimmte Version: `QR_VERSION=1.0.0` voranstellen (Standard `latest`).
+
+Beim Start legt der FPM-Container fehlende Tabellen an (`CREATE TABLE IF NOT EXISTS`), bestehende Daten bleiben unverändert. Statische Dateien und nginx-Config übergibt er über Volumes an nginx.
+
+### Umzug vom alten Server-Setup
+
+1. Alte Container stoppen und entfernen (gleiche Containernamen).
+2. Sichern, dann kopieren. Shlink migriert die Datenbank beim ersten Start, ein Zurück gibt es nur über das Backup.
+
+| Alt | Neu |
+|-----|-----|
+| `/var/www/qr-webapp/config/.env` (+ `SHLINK_INITIAL_API_KEY`) | `/opt/qr-stack/.env` |
+| `/var/www/qr-webapp/data/` | `/opt/qr-stack/data/` |
+| `/var/www/qr-webapp/public/assets/qr/` | `/opt/qr-stack/qr-assets/` |
+| `/opt/shlink/data/database.sqlite` | `/opt/qr-stack/shlink/database.sqlite` |
+
+3. Alte Crontab-Einträge von `www-data` entfernen, sonst laufen die Jobs doppelt.
+
+### Cron-Jobs
+
+Der Container `qr-webapp-cron` führt sie mit [supercronic](https://github.com/aptible/supercronic) als `www-data` in der Zeitzone Europe/Berlin aus (`docker/crontab`). Auf dem Host ist nichts einzurichten.
+
+| Zeit | Skript |
+|------|--------|
+| 23:00 | `cron/check-invite.php` |
+| 00:01 | `cron/new-day.php` |
+
+```bash
+docker logs qr-webapp-cron
+docker exec -u www-data qr-webapp-cron php /var/www/html/cron/new-day.php   # manuell
+```
+
+Verpasste Läufe (Container aus) werden nicht nachgeholt.
+
+### Release
+
+Ein Tag `v*` auf GitHub baut das Image, testet rembg offline und pusht `:<version>` und `:latest` (Vorabversionen wie `v1.0.0-rc1` ohne `:latest`).
+
+```bash
+git tag v1.0.0 && git push origin v1.0.0
+```
+
+Nach dem ersten Push einmalig prüfen, dass das Package öffentlich ist (GitHub → Packages → qr-webapp → Package settings → Change visibility).
+
+### Lokal bauen und testen
+
+```bash
+mkdir -p /tmp/qr-stack && touch /tmp/qr-stack/.env   # mit Testwerten füllen
+docker network create traefik
+QR_STACK_DIR=/tmp/qr-stack docker compose -f docker-compose.yml -f docker-compose.build.yml \
+  --env-file /tmp/qr-stack/.env up -d --build
+```
+
+### Logs und Datenschutz
+
+nginx loggt ohne IP, User-Agent und Query-String; sein Error-Log ist abgeschaltet, weil es immer die Client-IP enthält. PHP-Fehler stehen in `docker logs qr-webapp-fpm`. Die Telemetrie von onnxruntime ist deaktiviert. Das Log-Verhalten von Traefik wird nicht durch diesen Stack gesteuert.
 
 ## Verantwortlicher
 

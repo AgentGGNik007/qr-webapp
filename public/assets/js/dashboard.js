@@ -61,21 +61,27 @@
   async function renderChart() {
     document.getElementById('chart-next').disabled = chartOffset >= 0;
     updateTodayBtn();
-    const minOffset = chartMode === 'month'
-      ? (window._minMonthOffset ?? 0)
-      : (window._minWeekOffset  ?? 0);
-    document.getElementById('chart-prev').disabled = chartOffset <= minOffset;
+    // Bis die Grenzen vom Server da sind, bleibt "Zurück" gesperrt
+    const updatePrevBtn = () => {
+      const minOffset = chartMode === 'month'
+        ? (window._minMonthOffset ?? 0)
+        : (window._minWeekOffset  ?? 0);
+      document.getElementById('chart-prev').disabled = chartOffset <= minOffset;
+    };
+    updatePrevBtn();
 
     try {
       const res  = await fetch('/zero-trust/api/stats.php?mode=' + chartMode + '&offset=' + chartOffset);
       const data = await res.json();
 
-      document.getElementById('stat-total').textContent  = data.total  ?? '–';
-      document.getElementById('stat-period').textContent = data.period ?? '–';
-      document.getElementById('stat-today').textContent  = data.today  ?? '–';
+      const ok = data.shlink_available !== false;
+      document.getElementById('stat-total').textContent  = ok ? (data.total  ?? '–') : '–';
+      document.getElementById('stat-period').textContent = ok ? (data.period ?? '–') : '–';
+      document.getElementById('stat-today').textContent  = ok ? (data.today  ?? '–') : '–';
 
       if (data.min_week_offset  !== undefined) window._minWeekOffset  = data.min_week_offset;
       if (data.min_month_offset !== undefined) window._minMonthOffset = data.min_month_offset;
+      updatePrevBtn();
       if (data.periods) buildDropdowns(data.periods);
 
       drawChart(data.labels, data.values);
@@ -621,6 +627,7 @@
   const previewImg     = document.getElementById('preview-img');
 
   async function loadPreview() {
+    previewSpinner.textContent   = 'Wird generiert…';
     previewSpinner.style.display = 'flex';
     previewImg.style.display     = 'none';
     try {
@@ -634,6 +641,8 @@
         previewImg.src               = data.preview;
         previewImg.style.display     = 'block';
         previewSpinner.style.display = 'none';
+      } else {
+        previewSpinner.textContent = data.error ?? 'Fehler beim Laden der Vorschau';
       }
     } catch (_) { previewSpinner.textContent = 'Fehler beim Laden der Vorschau'; }
   }
@@ -737,6 +746,8 @@
       try {
         const res  = await fetch('/zero-trust/api/stats.php?mode=' + cmpMode + '&offset=' + cmpOffset);
         const data = await res.json();
+        const min = cmpMode === 'month' ? data.min_month_offset : data.min_week_offset;
+        document.getElementById('cmp-prev').disabled = cmpOffset <= (min ?? 0);
         if (data.periods) buildCmpDropdowns(data.periods);
         drawCmp(data.labels, data.values);
       } catch (_) {

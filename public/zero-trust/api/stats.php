@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 require_once __DIR__ . '/../../../includes/config.php';
 
 $apiKey  = $_ENV['SHLINK_API_KEY'] ?? '';
-$baseUrl = 'https://shlink.qr.framenode.net/rest/v3';
+$baseUrl = getenv('SHLINK_API_BASE_URL') ?: 'https://shlink.qr.framenode.net/rest/v3';
 $slug    = 'j';
 
 function shlinkGet(string $url, string $apiKey): ?array {
@@ -22,9 +22,14 @@ function shlinkGet(string $url, string $apiKey): ?array {
         CURLOPT_HTTPHEADER     => ['X-Api-Key: ' . $apiKey],
         CURLOPT_TIMEOUT        => 5,
     ]);
-    $res = curl_exec($ch);
+    $res    = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
-    return $res ? json_decode($res, true) : null;
+    if ($res === false || $status !== 200) {
+        error_log('Shlink API Fehler: HTTP ' . $status);
+        return null;
+    }
+    return json_decode($res, true);
 }
 
 $mode   = $_GET['mode']   ?? 'month';
@@ -53,8 +58,9 @@ if ($mode === 'week') {
         ? $startPart . ' – ' . $endPart . ' ' . $endYear
         : $startPart . ' ' . $startYear . ' – ' . $endPart . ' ' . $endYear;
 } else {
-    $start = (clone $now)->modify($offset . ' months')->modify('first day of this month')->setTime(0, 0, 0);
-    $end   = (clone $now)->modify($offset . ' months')->modify('last day of this month')->setTime(23, 59, 59);
+    // Erst auf den Monatsersten springen: "31.03. -1 month" wäre sonst der 03.03.
+    $start = (clone $now)->modify('first day of this month')->modify($offset . ' months')->setTime(0, 0, 0);
+    $end   = (clone $start)->modify('last day of this month')->setTime(23, 59, 59);
     $months_de = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
     $periodTitle = $months_de[(int)$start->format('n')-1] . ' ' . $start->format('Y');
 }
@@ -71,15 +77,31 @@ $visitsUrl = $baseUrl . '/short-urls/' . $slug . '/visits'
     . '&excludeBots=true'
     . '&itemsPerPage=1000';
 
-$visitsData  = shlinkGet($visitsUrl, $apiKey);
-$visits      = $visitsData['visits']['data'] ?? [];
 $visitsByDay = [];
 $todayCount  = 0;
+$page        = 1;
 
-foreach ($visits as $visit) {
-    $date = substr($visit['date'], 0, 10);
-    $visitsByDay[$date] = ($visitsByDay[$date] ?? 0) + 1;
-    if ($date === $todayStr) $todayCount++;
+do {
+    $visitsData = shlinkGet($visitsUrl . '&page=' . $page, $apiKey);
+    if ($visitsData === null) {
+        $shlinkAvailable = false;
+        break;
+    }
+    foreach ($visitsData['visits']['data'] ?? [] as $visit) {
+        $date = substr($visit['date'], 0, 10);
+        $visitsByDay[$date] = ($visitsByDay[$date] ?? 0) + 1;
+    }
+    $pages = (int)($visitsData['visits']['pagination']['pagesCount'] ?? 1);
+} while (++$page <= $pages);
+
+// "Heute" unabhängig vom angezeigten Zeitraum ermitteln
+if ($todayStr >= $start->format('Y-m-d') && $todayStr <= $end->format('Y-m-d')) {
+    $todayCount = $visitsByDay[$todayStr] ?? 0;
+} else {
+    $todayData  = shlinkGet($baseUrl . '/short-urls/' . $slug . '/visits'
+        . '?startDate=' . urlencode((clone $now)->setTime(0, 0, 0)->format('Y-m-d\TH:i:sP'))
+        . '&excludeBots=true&itemsPerPage=1', $apiKey);
+    $todayCount = (int)($todayData['visits']['pagination']['totalItems'] ?? 0);
 }
 
 // Labels und Werte aufbauen
@@ -128,7 +150,7 @@ $months_de = $months_de ?? ['Januar','Februar','März','April','Mai','Juni','Jul
 $periods = [];
 if ($mode === 'month') {
     for ($i = $minMonthOffset; $i <= 0; $i++) {
-        $d = (clone $now)->modify($i . ' months');
+        $d = (clone $now)->modify('first day of this month')->modify($i . ' months');
         $periods[] = [
             'offset' => $i,
             'label'  => $months_de[(int)$d->format('n')-1] . ' ' . $d->format('Y'),
@@ -140,8 +162,10 @@ if ($mode === 'month') {
     for ($i = $minWeekOffset; $i <= 0; $i++) {
         $dowN = (int)$now->format('w');
         $sun  = (clone $now)->modify('-' . $dowN . ' days')->modify($i . ' weeks');
-        $kw   = (int)$sun->format('W');
-        $year = (int)$sun->format('o');
+        // Woche läuft So–Sa: ISO-KW des Montags verwenden
+        $mon  = (clone $sun)->modify('+1 day');
+        $kw   = (int)$mon->format('W');
+        $year = (int)$mon->format('o');
         $periods[] = [
             'offset'   => $i,
             'label'    => 'KW ' . $kw . ' ' . $year,
@@ -152,6 +176,7 @@ if ($mode === 'month') {
 }
 
 echo json_encode([
+    'shlink_available' => $shlinkAvailable,
     'total'            => $total,
     'period'           => $periodTotal,
     'today'            => $todayCount,

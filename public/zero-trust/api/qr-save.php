@@ -35,6 +35,12 @@ if (!empty($input['logo_name'])) {
     }
 }
 
+if (empty($_ENV['SHLINK_SHORT_URL'])) {
+    http_response_code(500);
+    echo json_encode(['error' => 'SHLINK_SHORT_URL ist nicht konfiguriert']);
+    exit;
+}
+
 try {
     $result = generateQrCode(
         $_ENV['SHLINK_SHORT_URL'] ?? '',

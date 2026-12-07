@@ -1,0 +1,134 @@
+# Server-Stack. Start:
+#   docker compose --env-file /opt/qr-stack/.env up -d
+name: qr-stack
+
+x-app: &app
+  image: ghcr.io/agentggnik007/qr-webapp:${QR_VERSION:-latest}
+  restart: unless-stopped
+
+x-env-file: &env-file
+  type: bind
+  source: ${QR_STACK_DIR:-/opt/qr-stack}/.env
+  target: /run/qr/.env
+  read_only: true
+  bind:
+    create_host_path: false
+
+services:
+  qr-webapp-fpm:
+    <<: *app
+    container_name: qr-webapp-fpm
+    environment:
+      SHLINK_API_BASE_URL: "http://shlink:8080/rest/v3"
+    volumes:
+      - *env-file
+      - ${QR_STACK_DIR:-/opt/qr-stack}/data:/var/www/html/data
+      - ${QR_STACK_DIR:-/opt/qr-stack}/qr-assets:/var/www/html/public/assets/qr
+      - webroot:/export/webroot
+      - nginxconf:/export/nginx
+    healthcheck:
+      test: ["CMD", "bash", "-c", ": </dev/tcp/127.0.0.1/9000"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 30s
+    networks:
+      - internal
+
+  qr-webapp-cron:
+    <<: *app
+    container_name: qr-webapp-cron
+    command: ["cron"]
+    depends_on:
+      qr-webapp-fpm:
+        condition: service_healthy
+    volumes:
+      - *env-file
+      - ${QR_STACK_DIR:-/opt/qr-stack}/data:/var/www/html/data
+    networks:
+      - internal
+
+  qr-webapp-nginx:
+    image: nginx:1.30.8-alpine
+    container_name: qr-webapp-nginx
+    restart: unless-stopped
+    volumes:
+      - webroot:/var/www/html/public:ro
+      - nginxconf:/etc/nginx/conf.d:ro
+      - ${QR_STACK_DIR:-/opt/qr-stack}/qr-assets:/var/www/html/public/assets/qr:ro
+    depends_on:
+      qr-webapp-fpm:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz.txt"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    networks:
+      - internal
+      - traefik
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik"
+      - "traefik.http.routers.qrwebapp-public.rule=Host(`qr.framenode.net`) && (PathPrefix(`/healthz.txt`) || PathPrefix(`/datenschutz`) || PathPrefix(`/join`))"
+      - "traefik.http.routers.qrwebapp-public.entrypoints=websecure"
+      - "traefik.http.routers.qrwebapp-public.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.qrwebapp-public.priority=10"
+      - "traefik.http.routers.qrwebapp-public.service=qrwebapp"
+      - "traefik.http.routers.qrwebapp.rule=Host(`qr.framenode.net`)"
+      - "traefik.http.routers.qrwebapp.entrypoints=websecure"
+      - "traefik.http.routers.qrwebapp.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.qrwebapp.middlewares=cf-allowlist@file"
+      - "traefik.http.routers.qrwebapp.priority=1"
+      - "traefik.http.routers.qrwebapp.service=qrwebapp"
+      - "traefik.http.services.qrwebapp.loadbalancer.server.port=80"
+
+  # Einmalig vor Shlink: das Image läuft als UID 1001
+  shlink-init:
+    image: ghcr.io/agentggnik007/qr-webapp:${QR_VERSION:-latest}
+    entrypoint: ["chown", "-R", "1001:0", "/shlink"]
+    network_mode: none
+    volumes:
+      - ${QR_STACK_DIR:-/opt/qr-stack}/shlink:/shlink
+
+  shlink:
+    # 5.1.9 = PHP 8.5.13 (behebt CVE-2026-109618/-109619 und das Release vom 19.11.2026)
+    image: shlinkio/shlink:5.1.9@sha256:248d38c8d7fdba90d9e0c3c7ea9e73ef73ec9f54f7f46faf8f369153cc889aab
+    container_name: shlink
+    restart: unless-stopped
+    depends_on:
+      shlink-init:
+        condition: service_completed_successfully
+    environment:
+      TZ: "Europe/Berlin"
+      DEFAULT_DOMAIN: "shlink.qr.framenode.net"
+      IS_HTTPS_ENABLED: "true"
+      # SQLite liegt fest unter /etc/shlink/data/database.sqlite
+      DB_DRIVER: "sqlite"
+      ANONYMIZE_REMOTE_ADDR: "true"
+      TRACK_ORPHAN_VISITS: "false"
+      INITIAL_API_KEY: "${SHLINK_INITIAL_API_KEY:?bitte mit --env-file /opt/qr-stack/.env starten}"
+    volumes:
+      - ${QR_STACK_DIR:-/opt/qr-stack}/shlink:/etc/shlink/data
+    networks:
+      - internal
+      - traefik
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik"
+      - "traefik.http.routers.shlink.rule=Host(`shlink.qr.framenode.net`)"
+      - "traefik.http.routers.shlink.entrypoints=websecure"
+      - "traefik.http.routers.shlink.tls.certresolver=letsencrypt"
+      - "traefik.http.services.shlink.loadbalancer.server.port=8080"
+
+volumes:
+  webroot:
+  nginxconf:
+
+networks:
+  internal:
+    driver: bridge
+  traefik:
+    external: true
+    name: traefik

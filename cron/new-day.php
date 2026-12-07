@@ -13,3 +13,5 @@ $stmt->execute([$date, date('Y-m-d H:i:s')]);
 // Beispiel: am 1.3.2028 wird der gesamte März 2026 gelöscht
 $cutoffMonth = date('Y-m', strtotime('-24 months'));
 $db->prepare("DELETE FROM tracking_days WHERE strftime('%Y-%m', date) < ?")->execute([$cutoffMonth]);
+
+echo "new-day: {$date} eingetragen\n";

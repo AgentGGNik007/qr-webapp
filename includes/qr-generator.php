@@ -46,6 +46,7 @@ function generateQrCode(
     // Logo per GD an gewünschter Position einzeichnen
     if ($logoPath && is_file($logoPath)) {
         $qrImg   = imagecreatefrompng($pngFile);
+        imagepalettetotruecolor($qrImg); // sonst verlieren Logos Farben
         $qrW     = imagesx($qrImg);
         $logoImg = null;
         $mime    = mime_content_type($logoPath);

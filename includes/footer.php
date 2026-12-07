@@ -6,24 +6,19 @@ $footerLinks         = $footerLinks         ?? [];
 $jsPathFs = __DIR__ . '/../public/assets/js/app.js';
 $jsVer    = is_file($jsPathFs) ? (string) filemtime($jsPathFs) : (string) time();
 
-// Git-Datum gecacht in DB (max. 1x pro Stunde neu gelesen)
-$gitDate     = '';
-$gitCached   = getConfig('footer_git_date_cache');
-$gitCachedTs = (int)getConfig('footer_git_date_ts');
-if ($gitCached && (time() - $gitCachedTs) < 3600) {
-    $gitDate = $gitCached;
-} else {
-    $raw = shell_exec('git -C ' . escapeshellarg(__DIR__ . '/..') . ' log -1 --format=%cd --date=format:"%d.%m.%Y" 2>/dev/null');
-    $gitDate = $raw ? trim($raw) : date('d.m.Y');
-    setConfig('footer_git_date_cache', $gitDate);
-    setConfig('footer_git_date_ts', (string)time());
+// Build-Datum und Version kommen als Build-Args aus dem Image
+$buildTs    = strtotime((string) getenv('APP_BUILD_DATE'));
+$buildLabel = $buildTs ? date('d.m.Y', $buildTs) : '';
+$appVersion = (string) getenv('APP_VERSION');
+if ($appVersion !== '') {
+    $buildLabel = trim($buildLabel . ' · ' . $appVersion, ' ·');
 }
 ?>
 <?php if ($showFooter): ?>
   <footer class="app-footer">
 
     <div class="footer-left">
-      <span class="footer-date"><?= htmlspecialchars($gitDate, ENT_QUOTES, 'UTF-8') ?></span>
+      <span class="footer-date"><?= htmlspecialchars($buildLabel, ENT_QUOTES, 'UTF-8') ?></span>
       <?php foreach ($footerLinks as $link): ?>
         <a href="<?= htmlspecialchars($link['href'], ENT_QUOTES, 'UTF-8') ?>">
           <?= htmlspecialchars($link['label'], ENT_QUOTES, 'UTF-8') ?>

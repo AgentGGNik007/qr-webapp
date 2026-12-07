@@ -29,6 +29,14 @@ $finfo = finfo_open(FILEINFO_MIME_TYPE);
 $mime  = finfo_file($finfo, $file['tmp_name']);
 finfo_close($finfo);
 
+// libmagic erkennt SVGs mit führendem Kommentar nur als Text/XML
+if (!in_array($mime, $allowed, true)
+    && str_ends_with(strtolower($file['name']), '.svg')
+    && preg_match('#^(text/|application/xml)#', (string)$mime)
+    && str_contains((string)file_get_contents($file['tmp_name'], false, null, 0, 65536), '<svg')) {
+    $mime = 'image/svg+xml';
+}
+
 if (!in_array($mime, $allowed, true)) {
     http_response_code(400);
     echo json_encode(['error' => 'Nur PNG und SVG erlaubt']);

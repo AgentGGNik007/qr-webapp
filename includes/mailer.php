@@ -45,8 +45,9 @@ function sendMail(string $subject, string $body): bool {
         $mail->SMTPAuth   = true;
         $mail->Username   = $_ENV['SMTP_USER']      ?? '';
         $mail->Password   = $_ENV['SMTP_PASS']      ?? '';
-        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
         $mail->Port       = (int)($_ENV['SMTP_PORT'] ?? 587);
+        $mail->SMTPSecure = $mail->Port === 465 ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
+        $mail->Timeout    = 10; // /join darf bei SMTP-Ausfall nicht minutenlang hängen
 
         $mail->setFrom(
             $_ENV['SMTP_FROM']      ?? '',

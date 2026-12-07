@@ -8,16 +8,15 @@ require_once __DIR__ . '/../includes/mailer.php';
 $url = getConfig('discord_invite_url');
 
 if (empty($url)) {
+    echo "check-invite: keine URL gesetzt\n";
     exit(0);
 }
 
-if (!checkInviteUrl($url)) {
-    sendMail(
-        'Warnung: Discord Invite Link nicht erreichbar',
-        "Die tägliche Überprüfung hat ergeben dass der Discord Invite Link nicht erreichbar ist.\n\n" .
-        "URL: " . $url . "\n" .
-        "Zeitpunkt: " . date('d.m.Y H:i:s') . "\n\n" .
-        "Bitte Link im Dashboard aktualisieren:\n" .
-        "https://qr.framenode.net/zero-trust/dashboard/"
-    );
+if (checkInviteUrl($url)) {
+    echo "check-invite: Invite-Link gültig\n";
+    exit(0);
 }
+
+echo "check-invite: Invite-Link ungültig oder nicht erreichbar\n";
+// Zentraler 24h-Cooldown pro URL
+sendInviteErrorMail($url);

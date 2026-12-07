@@ -68,6 +68,7 @@ file_put_contents($pngFile, $builder->build()->getString());
 // Logo per GD an gewünschter Position einzeichnen
 if ($logo && is_file($logo)) {
     $qrImg   = imagecreatefrompng($pngFile);
+    imagepalettetotruecolor($qrImg); // sonst verlieren Logos Farben
     $qrW     = imagesx($qrImg);
     $qrH     = imagesy($qrImg);
     $logoImg = null;

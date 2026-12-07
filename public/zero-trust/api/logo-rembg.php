@@ -39,15 +39,10 @@ $outName = 'logo_' . bin2hex(random_bytes(8)) . '_' . time() . '.png';
 $outPath = $uploadsDir . $outName;
 
 // rembg aufrufen
-$cmd    = escapeshellcmd('python3') . ' -c ' . escapeshellarg('
-from rembg import remove
-with open("' . $inputPath . '", "rb") as f:
-    data = f.read()
-result = remove(data)
-with open("' . $outPath . '", "wb") as f:
-    f.write(result)
-print("ok")
-') . ' 2>&1';
+$python = getenv('REMBG_PYTHON') ?: 'python3';
+$script = __DIR__ . '/../../../bin/rembg-remove.py';
+$cmd    = escapeshellarg($python) . ' ' . escapeshellarg($script) . ' '
+        . escapeshellarg($inputPath) . ' ' . escapeshellarg($outPath) . ' 2>&1';
 
 $output = shell_exec($cmd);
 
