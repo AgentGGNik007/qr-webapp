@@ -1,0 +1,25 @@
+/* Ergänzungen des Neubaus; die übrigen Dateien stammen aus der alten App. */
+.app-main { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+.app-footer { flex-wrap: wrap; }
+.footer-left a[aria-current="page"] { text-decoration: underline; }
+.link-button {
+  appearance: none; background: none; border: none; padding: 0; cursor: pointer;
+  color: var(--accent); font: inherit;
+}
+.link-button:hover { text-decoration: underline; }
+.centered { margin: 3rem auto 0; }
+.selectable { user-select: all; margin: 0; }
+.stack { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.75rem; }
+.stack .url-input { flex: none; }
+.first-admin summary { cursor: pointer; font-size: 0.85rem; color: var(--text-muted); }
+.table-wrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.table th, .table td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border-soft); }
+.color-hex.invalid { outline: 2px solid var(--status-error); }
+.popout { max-height: calc(100vh - 2rem); overflow-y: auto; }
+.logo-canvas-wrap canvas { touch-action: none; }
+
+@media (max-width: 760px) {
+  .dashboard-row { grid-template-columns: 1fr; }
+  .chart-nav { flex-wrap: wrap; }
+}
