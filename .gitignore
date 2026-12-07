@@ -2,3 +2,6 @@ config/.env
 data/
 vendor/
 vorlage/
+claudeanweisungen/
+testdaten/
+dist/
