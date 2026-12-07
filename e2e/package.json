@@ -1,0 +1,10 @@
+{
+  "name": "qr-webapp-e2e",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@playwright/test": "1.56.1",
+    "jsqr": "1.4.0",
+    "pngjs": "7.0.0"
+  }
+}
