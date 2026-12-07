@@ -22,8 +22,18 @@
   <li>Technischer Verbindungsstatus (HTTP-Statuscode)</li>
 </ul>
 <p>
-  Es werden keine Endgerätedaten gespeichert, keine Cookies gesetzt
+  Beim Aufruf eines QR-Codes werden keine Endgerätedaten gespeichert, keine Cookies gesetzt
   und keine personenbezogenen Nutzerprofile erstellt.
+</p>
+<p>
+  Zum Schutz vor Missbrauch (Begrenzung zu vieler Anfragen) wird die IP-Adresse vorübergehend
+  im Arbeitsspeicher des Servers verarbeitet. Sie wird weder gespeichert noch protokolliert
+  und nicht mit den statistischen Daten verknüpft. Beim Aufruf eines QR-Codes wird sie nach wenigen
+  Minuten verworfen, bei Anmeldeversuchen an der Administrationsoberfläche spätestens nach 24 Stunden.
+</p>
+<p>
+  Wird auf dieser Website ein Farbschema ausgewählt, merkt sich der Browser diese Auswahl lokal
+  auf dem Endgerät. Sie wird nicht an den Server übertragen.
 </p>
 
 <h2>4. Rechtsgrundlage</h2>
@@ -31,15 +41,25 @@
   Die Verarbeitung erfolgt gemäß Art. 6 Abs. 1 lit. f DSGVO
   auf Grundlage des berechtigten Interesses an der anonymen
   Reichweitenanalyse und statistischen Auswertung der Nutzung.
+  Die vorübergehende Verarbeitung der IP-Adresse und die Verarbeitung der Daten von Administratoren
+  erfolgen ebenfalls nach Art. 6 Abs. 1 lit. f DSGVO auf Grundlage des berechtigten Interesses
+  am sicheren Betrieb und am Schutz vor unbefugtem Zugriff.
 </p>
 
 <h2>5. Speicherdauer</h2>
 <p>
   Statistische Zeitstempel werden für maximal 24 Monate gespeichert.
   Server-Logdaten enthalten keine personenbezogenen Daten.
-  IP-Adressen oder Geräteinformationen werden nicht erfasst.
+  IP-Adressen oder Geräteinformationen werden nicht gespeichert.
   Ältere Besuchseinträge im Tracking-Dienst (Shlink) werden täglich automatisch gelöscht.
 </p>
+<p>Für Administratoren gilt:</p>
+<ul class="indented">
+  <li>Einladungen (E-Mail-Adresse und Zeitpunkte) werden 30 Tage nach Annahme oder Ablauf gelöscht.</li>
+  <li>Das Administratorkonto (E-Mail-Adresse, Anlagezeitpunkt, letzte Anmeldung) bleibt gespeichert,
+      solange die Berechtigung besteht.</li>
+  <li>Sitzungsdaten werden bei der Abmeldung bzw. nach ihrem Ablauf gelöscht.</li>
+</ul>
 
 <h2>6. Hosting und Auftragsverarbeitung</h2>
 
@@ -66,9 +86,8 @@
 </p>
 <p>
   Über diesen Dienst werden ausschließlich technische Warnmeldungen und Einladungen
-  an interne Administratoren versandt. Nutzerdaten oder personenbezogene
-  Daten betroffener Personen werden dabei nicht verarbeitet.
-  Betroffene Personen haben keinerlei Berührungspunkte mit diesem Dienst.
+  an Administratoren versandt. Dabei wird deren E-Mail-Adresse verarbeitet.
+  Personen, die einen QR-Code aufrufen, haben keine Berührungspunkte mit diesem Dienst.
 </p>
 
 <h2>7. Weiterleitung zu Discord</h2>
@@ -92,7 +111,21 @@
   Die statistische Auswertung ist nicht öffentlich zugänglich.
   Der Zugriff erfolgt ausschließlich über eine eigene Anmeldung
   (Google-OAuth) und ist auf berechtigte
-  Administratoren beschränkt.
+  Administratoren beschränkt. Für die erstmalige Einrichtung gibt es zusätzlich ein
+  Passwortkonto, mit dem ausschließlich Einladungen versendet werden können.
+</p>
+<p>
+  Bei der Anmeldung mit Google werden Administratoren zu Google Ireland Limited,
+  Gordon House, Barrow Street, Dublin 4, Irland, weitergeleitet. Google verarbeitet dabei
+  eigenständig Daten (unter anderem die IP-Adresse); eine Übermittlung in die USA ist möglich.
+  Die Anwendung erhält von Google die Kennung des Kontos und die E-Mail-Adresse und speichert
+  davon nur die E-Mail-Adresse. Weitere Informationen:
+  <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">policies.google.com/privacy</a>
+</p>
+<p>
+  Auf der Administrationsoberfläche werden ausschließlich technisch erforderliche Cookies gesetzt
+  (§ 25 Abs. 2 Nr. 2 TDDDG): ein Sitzungs-Cookie (24 Stunden ab der letzten Aktivität,
+  höchstens 7 Tage) und während der Anmeldung ein weiteres Cookie mit höchstens 10 Minuten Laufzeit.
 </p>
 
 <h2>9. Rechte betroffener Personen</h2>
