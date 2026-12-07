@@ -1,3 +1,0 @@
-CRON_TZ=Europe/Berlin
-0 23 * * * php /var/www/html/cron/check-invite.php
-1 0 * * *  php /var/www/html/cron/new-day.php

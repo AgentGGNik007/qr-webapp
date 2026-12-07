@@ -1,9 +1,0 @@
-# Lokaler Build statt Pull aus GHCR:
-#   docker compose -f docker-compose.yml -f docker-compose.build.yml --env-file <.env> up -d --build
-services:
-  qr-webapp-fpm:
-    build:
-      context: .
-      args:
-        APP_VERSION: ${QR_VERSION:-dev}
-        APP_BUILD_DATE: ${APP_BUILD_DATE:-}
