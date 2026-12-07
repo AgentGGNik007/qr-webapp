@@ -63,7 +63,8 @@ Das Netz `proxy` braucht Internetzugang (Discord, Google, Mailserver).
 cd backend  && go vet ./... && staticcheck ./... && go test ./...
 cd frontend && npm ci && npm run lint && npm run build
 
-docker build -t ghcr.io/agentggnik007/qr-webapp:dev .
+docker build --build-arg APP_VERSION=dev --build-arg APP_BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+  -t ghcr.io/agentggnik007/qr-webapp:dev .
 docker build -t ghcr.io/agentggnik007/qr-webapp-rembg:dev rembg
 (cd e2e && npm ci) && e2e/run.sh dev
 ```

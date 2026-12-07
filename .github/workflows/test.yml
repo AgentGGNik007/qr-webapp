@@ -48,6 +48,7 @@ jobs:
           node-version: 24
       - run: npm ci
         working-directory: e2e
-      - run: docker build -t ghcr.io/agentggnik007/qr-webapp:ci .
+      # Version und Datum wie beim Release, der Footer zeigt beides
+      - run: docker build --build-arg APP_VERSION=ci --build-arg APP_BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" -t ghcr.io/agentggnik007/qr-webapp:ci .
       - run: docker build -t ghcr.io/agentggnik007/qr-webapp-rembg:ci rembg
       - run: e2e/run.sh ci
