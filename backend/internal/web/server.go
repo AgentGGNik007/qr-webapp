@@ -54,6 +54,31 @@ func New(a *app.App, static fs.FS, info Info) *Server {
 	}
 }
 
+// SweepInterval ist der Abstand, in dem abgelaufene Rate-Limit-Einträge (IP-Adressen) verfallen.
+const SweepInterval = 5 * time.Minute
+
+// Sweep verwirft abgelaufene Rate-Limit-Einträge.
+func (s *Server) Sweep() {
+	for _, l := range []*auth.Limiter{s.loginRate, s.inviteRate, s.uploadRate, s.joinRate, s.previewRate, s.invitationClicks} {
+		l.Sweep()
+	}
+	s.backoff.Sweep()
+}
+
+// RunSweeper läuft, bis ctx endet.
+func (s *Server) RunSweeper(ctx context.Context) {
+	tick := time.NewTicker(SweepInterval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			s.Sweep()
+		}
+	}
+}
+
 func hostOf(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {

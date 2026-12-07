@@ -88,9 +88,10 @@ func serve() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	site := web.New(a, web.Frontend(), web.Info{Version: version, BuildDate: buildDate})
 	srv := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           web.New(a, web.Frontend(), web.Info{Version: version, BuildDate: buildDate}).Handler(),
+		Handler:           site.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      180 * time.Second, // Freistellung braucht auf der CPU etwas
@@ -100,6 +101,7 @@ func serve() error {
 		ErrorLog: slog.NewLogLogger(slog.NewTextHandler(io.Discard, nil), slog.LevelError),
 	}
 	go a.Scheduler(ctx)
+	go site.RunSweeper(ctx)
 	errs := make(chan error, 1)
 	go func() { errs <- srv.ListenAndServe() }()
 	a.Log.Info("Dienst gestartet", "version", version, "listen", cfg.Listen)
