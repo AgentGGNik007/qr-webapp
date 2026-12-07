@@ -47,6 +47,9 @@ func (a *App) RunScheduled(ctx context.Context, at time.Time) {
 	}
 }
 
+// InviteRetentionDays steht so auch in der Datenschutzerklärung.
+const InviteRetentionDays = 30
+
 // Daily trägt den Tag ein und löscht Daten nach Ablauf der Aufbewahrungsfrist. Mehrfach ausführbar.
 func (a *App) Daily(ctx context.Context) {
 	now := a.Now().In(Berlin)
@@ -58,6 +61,8 @@ func (a *App) Daily(ctx context.Context) {
 	for query, arg := range map[string]any{
 		`DELETE FROM tracking_days WHERE date < ?`: cutoff.Format(iso),
 		`DELETE FROM job_runs WHERE ran_at < ?`:    now.AddDate(0, -1, 0).Unix(),
+		// Einladungen enthalten Mailadressen: 30 Tage nach Annahme bzw. Ablauf löschen
+		`DELETE FROM invitations WHERE COALESCE(used_at, expires_at) < ?`: now.AddDate(0, 0, -InviteRetentionDays).Unix(),
 	} {
 		if _, err := a.Store.DB.Exec(query, arg); err != nil {
 			a.Log.Error("Aufräumen fehlgeschlagen", "error", err)

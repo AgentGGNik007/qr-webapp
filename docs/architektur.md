@@ -76,7 +76,9 @@ Schema: `backend/internal/store/migrations/`, wird beim Start angewendet.
 - temporäre Logos nach `UPLOAD_TTL` (Standard 24 h),
 - QR-Dateien jenseits der 10 neuesten (wie bisher),
 - Shlink-Besuche und `tracking_days` älter als `VISIT_RETENTION_MONTHS`,
-- abgelaufene Sitzungen und alte `job_runs`.
+- Einladungen 30 Tage nach Annahme oder Ablauf (Admin-Konten bleiben),
+- abgelaufene Sitzungen und alte `job_runs`,
+- Rate-Limit-Einträge mit IP-Adressen aus dem Arbeitsspeicher (alle 5 Minuten).
 
 Die Gesamtzahl „Scans gesamt“ bleibt auch nach dem Löschen alter Besuche stehen
 (Shlink führt dafür eigene Zähler ohne Zeitstempel).
