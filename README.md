@@ -1,88 +1,84 @@
 # QR-Webapp
 
-Eine datenschutzkonforme Web-Applikation zur Verwaltung, Analyse und Bereitstellung von QR-Codes für Community-Events.
+QR-Codes für Community-Events mit datensparsamer Scan-Statistik: Gescannt wird ein Shlink-Kurzlink,
+die App prüft den Discord-Invite und leitet weiter.
 
-## Projektbeschreibung
+- **Frontend:** React + Vite, **Backend:** Go, SQLite
+- **Freistellung:** rembg (u2net) als eigener Container
+- **Kurzlinks:** Shlink 5.1.9
+- **Anmeldung:** Google-OAuth (Admins) und ein Bootstrap-Konto nur für Einladungen
 
-Die QR-Webapp wurde entwickelt um die Reichweite von Community-Veranstaltungen anonym messbar zu machen. Besucher scannen einen QR-Code, werden über einen getrackten Redirect zu einem Discord-Server weitergeleitet und die Scan-Statistiken werden datenschutzkonform ausgewertet.
+Aufbau, Routen und Proxy-Anforderungen: [docs/architektur.md](docs/architektur.md).
 
-## Features
+## Ordner
 
-- **QR-Code Generator** – Wizard-basierte Erstellung mit individuellen Farben, Logo-Einbettung mit freier Positionierung und KI-Hintergrundentfernung
-- **QR-Bibliothek** – Verwaltung der letzten 10 generierten QR-Codes mit Download (PNG/SVG)
-- **Statistik-Dashboard** – Interaktive Auswertung mit Monats- und Wochenansicht, Vergleichsfunktion
-- **Discord Invite URL** – Verwaltung mit Guild-ID Validierung via Discord API
-- **E-Mail-Benachrichtigung** – Zentralisierter 24h URL-gebundener Cooldown bei ungültigem Invite-Link
-- **Zero Trust Zugriff** – Administrationsoberfläche gesichert via Cloudflare Zero Trust (Google OIDC)
-- **Datenschutzkonform** – Keine personenbezogenen Daten in Logs, DSGVO-konformes Design
+| Ordner | Inhalt |
+|--------|--------|
+| `backend/` | Go-Dienst (API, Anmeldung, Zeitplan, Migrationen) |
+| `frontend/` | React-App |
+| `rembg/` | Python-Bilddienst |
+| `deploy/` | `compose.yml`, `.env.example` |
+| `migration/` | Übernahme der alten PHP-Daten |
+| `docs/` | Architektur, Rechtstexte |
+| `e2e/` | Ende-zu-Ende-Tests |
 
-## Tech-Stack
+## Installation
 
-- **Backend:** PHP 8.3, SQLite, Composer
-- **Frontend:** Vanilla JS, Chart.js 4.4.1, CSS Custom Properties (4 Themes, WCAG AAA)
-- **Server:** Apache 2.4, Ubuntu, Contabo VDS
-- **Tracking:** Shlink (selbstgehostet, Docker) mit anonymisiertem Link-Tracking
-- **Sicherheit:** Cloudflare Proxy, Zero Trust (Google OIDC), HSTS, Security-Header
-- **E-Mail:** PHPMailer + Brevo SMTP
-- **KI:** rembg (Python, CPU) für Hintergrundentfernung
-- **Konvertierung:** rsvg-convert für SVG→PNG
+Voraussetzungen: Docker mit Compose ab v2.24, ein Reverse-Proxy (Traefik) in einem externen
+Docker-Netz, DNS für die drei Domains.
 
-## QR-Code Generator Wizard
+1. Images beschaffen: nach einem Release aus GHCR (`QR_VERSION=<version>`), oder aus einer
+   exportierten Datei: `docker load -i qr-webapp-images.tar.gz`.
+2. Verzeichnis anlegen und Konfiguration ausfüllen:
+   ```sh
+   sudo mkdir -p /opt/qr-stack/{data,qr-assets,shlink}
+   sudo cp deploy/.env.example /opt/qr-stack/.env
+   sudo chmod 600 /opt/qr-stack/.env
+   ```
+3. Passwort-Hash für das Bootstrap-Konto erzeugen und die ausgegebene Zeile übernehmen:
+   ```sh
+   docker run --rm -i ghcr.io/agentggnik007/qr-webapp:<version> hash-password
+   ```
+4. In der Google-Konsole einen OAuth-Client (Web) anlegen, Redirect-URI
+   `https://admin.framenode.net/auth/google/callback`.
+5. Starten:
+   ```sh
+   docker network create traefik   # falls noch nicht vorhanden
+   docker compose --env-file /opt/qr-stack/.env -f deploy/compose.yml up -d
+   ```
+6. Daten übernehmen und den Kurzlink anlegen: siehe [migration/README.md](migration/README.md).
+   Ohne alte Daten nur den Kurzlink:
+   ```sh
+   docker compose --env-file /opt/qr-stack/.env -f deploy/compose.yml run --rm app migrate
+   ```
+7. Anmelden (Erstanmeldung), sich selbst einladen, im Dashboard die Discord-Invite-URL speichern.
 
-1. **Hintergrundfarbe** wählen
-2. **Vordergrundfarbe** wählen
-3. **Logo** optional hochladen (PNG oder SVG, max 2MB)
-4. **Hintergrund entfernen** – KI-basierte Hintergrundentfernung (optional)
-5. **Logo positionieren** – Drag & Drop auf Vorschau-QR, Größen-Slider, gesperrte Zonen sichtbar
-6. **Vorschau** – fertiger QR-Code mit allen Einstellungen
-7. **Übernehmen** – QR-Code wird gespeichert
+**Wichtig:** `SHLINK_BASE_URL` und `SHLINK_SLUG` ergeben den Inhalt der gedruckten QR-Codes.
 
-## Discord Invite URL Validierung
+Das Netz `proxy` braucht Internetzugang (Discord, Google, Mailserver).
 
-Die URL wird nicht nur auf Erreichbarkeit geprüft, sondern verifiziert über die Discord API ob der Link auf den korrekten Server (Guild-ID) zeigt. Bei Fehler wird eine E-Mail verschickt – maximal einmal pro 24 Stunden pro URL.
+## Entwicklung und Tests
 
-## Architektur
+```sh
+cd backend  && go vet ./... && staticcheck ./... && go test ./...
+cd frontend && npm ci && npm run lint && npm run build
+
+docker build --build-arg APP_VERSION=dev --build-arg APP_BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+  -t ghcr.io/agentggnik007/qr-webapp:dev .
+docker build -t ghcr.io/agentggnik007/qr-webapp-rembg:dev rembg
+(cd e2e && npm ci) && e2e/run.sh dev
 ```
-Browser → Cloudflare Proxy → Apache → PHP
-                ↓
-         Zero Trust (nur /zero-trust/*)
-                ↓
-         Shlink (Docker) → Statistik
-```
 
-## Routen
+Die E2E-Tests laufen im Image `mcr.microsoft.com/playwright:v1.56.1-noble` in einem Docker-Netz ohne
+Internet: Die Produktionsdomains zeigen dort auf lokale Container, Google und Discord sind nachgebildet.
 
-| Pfad | Zugang |
-|------|--------|
-| `/` | 301 → `/datenschutz/` |
-| `/datenschutz/` | Öffentlich |
-| `/join/` | Öffentlich |
-| `/healthz.txt` | Öffentlich |
-| `/zero-trust/dashboard/` | Zero Trust |
-| `/zero-trust/bib/` | Zero Trust |
-| `/zero-trust/interessensabwaegung/` | Zero Trust |
-| `/zero-trust/api/*` | Zero Trust |
+## Release
 
-## Datenschutz
+Ein Tag `v*` startet Tests und veröffentlicht `ghcr.io/agentggnik007/qr-webapp` und
+`…/qr-webapp-rembg` (nur `linux/amd64`). Nach dem ersten Mal prüfen, dass beide Pakete öffentlich sind.
 
-- Keine IP-Adressen oder personenbezogene Daten in Server-Logs
-- Shlink mit `ANONYMIZE_REMOTE_ADDR=true`
-- Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO
-- AV-Verträge mit Contabo und Cloudflare
-
-## Entwicklung
-```bash
-# Git deploy
-cd /var/www/qr-webapp && git pull
-
-# Apache reload
-sudo apache2ctl -t && sudo systemctl reload apache2
-
-# Logs live
-sudo tail -f /var/log/apache2/qr.framenode.net_access.log
-
-# Git push (als niklas)
-sudo -u niklas git -C /var/www/qr-webapp push origin dev
+```sh
+git tag v1.0.0 && git push origin v1.0.0
 ```
 
 ## Verantwortlicher

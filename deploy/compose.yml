@@ -1,0 +1,97 @@
+# Server-Stack. Start:
+#   docker compose --env-file /opt/qr-stack/.env -f compose.yml up -d
+# Der Reverse-Proxy (Traefik) ist nicht Teil dieser Datei, siehe docs/architektur.md.
+name: qr-stack
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  # Setzt einmalig die Rechte der Datenverzeichnisse (App und Shlink laufen als UID 1001)
+  init:
+    image: shlinkio/shlink:5.1.9@sha256:248d38c8d7fdba90d9e0c3c7ea9e73ef73ec9f54f7f46faf8f369153cc889aab
+    user: "0:0"
+    entrypoint: ["chown", "-R", "1001:0", "/init/data", "/init/qr-assets", "/init/shlink"]
+    network_mode: none
+    volumes:
+      - ${QR_STACK_DIR:-/opt/qr-stack}/data:/init/data
+      - ${QR_STACK_DIR:-/opt/qr-stack}/qr-assets:/init/qr-assets
+      - ${QR_STACK_DIR:-/opt/qr-stack}/shlink:/init/shlink
+
+  app:
+    <<: *hardening
+    image: ghcr.io/agentggnik007/qr-webapp:${QR_VERSION:-latest}
+    env_file: ${QR_STACK_DIR:-/opt/qr-stack}/.env
+    environment:
+      TZ: Europe/Berlin
+      DATA_DIR: /data
+      QR_ASSETS_DIR: /qr-assets
+      SHLINK_DB_PATH: /shlink/database.sqlite
+      SHLINK_API_URL: http://shlink:8080
+      REMBG_URL: http://rembg:8000
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: ["/tmp"]
+    volumes:
+      - ${QR_STACK_DIR:-/opt/qr-stack}/data:/data
+      - ${QR_STACK_DIR:-/opt/qr-stack}/qr-assets:/qr-assets
+      - ${QR_STACK_DIR:-/opt/qr-stack}/shlink:/shlink
+    depends_on:
+      init: { condition: service_completed_successfully }
+      shlink: { condition: service_healthy }
+      rembg: { condition: service_started }
+    networks: [internal, proxy]
+
+  rembg:
+    <<: *hardening
+    image: ghcr.io/agentggnik007/qr-webapp-rembg:${QR_VERSION:-latest}
+    cap_drop: [ALL]
+    mem_limit: ${REMBG_MEM_LIMIT:-2g}
+    memswap_limit: ${REMBG_MEM_LIMIT:-2g}
+    cpus: ${REMBG_CPUS:-2}
+    pids_limit: 200
+    # Nur im internen Netz: keine Ports, kein Internetzugang
+    networks: [internal]
+
+  shlink:
+    <<: *hardening
+    image: shlinkio/shlink:5.1.9@sha256:248d38c8d7fdba90d9e0c3c7ea9e73ef73ec9f54f7f46faf8f369153cc889aab
+    depends_on:
+      init: { condition: service_completed_successfully }
+    environment:
+      TZ: Europe/Berlin
+      DEFAULT_DOMAIN: ${SHLINK_DOMAIN:-shlink.qr.framenode.net}
+      IS_HTTPS_ENABLED: "true"
+      DB_DRIVER: sqlite
+      INITIAL_API_KEY: ${SHLINK_INITIAL_API_KEY:?bitte mit --env-file starten}
+      # Datensparsamkeit: nur der Zeitpunkt wird gespeichert
+      DISABLE_IP_TRACKING: "true"
+      DISABLE_UA_TRACKING: "true"
+      DISABLE_REFERRER_TRACKING: "true"
+      TRACK_ORPHAN_VISITS: "false"
+      # Shlink ruft Ziel-URLs nicht selbst ab
+      AUTO_RESOLVE_TITLES: "false"
+      # Unbekannte Codes und Pfade auf die Hinweisseite
+      DEFAULT_INVALID_SHORT_URL_REDIRECT: ${PUBLIC_BASE_URL:-https://qr.framenode.net}/hinweis/
+      DEFAULT_REGULAR_404_REDIRECT: ${PUBLIC_BASE_URL:-https://qr.framenode.net}/hinweis/
+      DEFAULT_BASE_URL_REDIRECT: ${PUBLIC_BASE_URL:-https://qr.framenode.net}/hinweis/
+    volumes:
+      - ${QR_STACK_DIR:-/opt/qr-stack}/shlink:/etc/shlink/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/rest/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    networks: [internal, proxy]
+
+networks:
+  internal:
+    internal: true
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-traefik}

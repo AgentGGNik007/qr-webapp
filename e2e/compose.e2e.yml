@@ -1,0 +1,56 @@
+# Testumgebung: echte Domainnamen zeigen auf lokale Container. Beide Netze ohne Internetzugang.
+services:
+  traefik:
+    image: traefik:v3
+    command:
+      - --providers.file.filename=/etc/traefik/dynamic.yml
+      - --entrypoints.websecure.address=:443
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+    volumes: ["../e2e/traefik.yml:/etc/traefik/dynamic.yml:ro"]
+    networks:
+      proxy:
+        aliases: [qr.framenode.net, admin.framenode.net, shlink.qr.framenode.net]
+  mock:
+    image: mcr.microsoft.com/playwright:v1.56.1-noble
+    command: ["node", "/e2e/mock.mjs"]
+    volumes: ["../e2e:/e2e:ro"]
+    networks: [proxy]
+  mailpit:
+    image: axllent/mailpit:latest
+    environment:
+      MP_SMTP_BIND_ADDR: 0.0.0.0:587
+      MP_SMTP_TLS_CERT: /certs/mail.crt
+      MP_SMTP_TLS_KEY: /certs/mail.key
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_DISABLE_VERSION_CHECK: "true"
+    volumes: ["${QR_STACK_DIR}/certs:/certs:ro"]
+    networks: [proxy]
+  app:
+    environment:
+      OIDC_ISSUER: http://mock:9000
+      DISCORD_API_BASE: http://mock:9000/discord
+      SMTP_HOST: mailpit
+      SMTP_CA_FILE: /certs/mail.crt
+    volumes: ["${QR_STACK_DIR}/certs:/certs:ro"]
+    depends_on:
+      mock: { condition: service_started }
+      mailpit: { condition: service_started }
+  runner:
+    image: mcr.microsoft.com/playwright:v1.56.1-noble
+    profiles: [test]
+    working_dir: /e2e
+    command: ["npx", "playwright", "test"]
+    environment:
+      FIRST_ADMIN_PASSWORD: ${E2E_PASSWORD}
+      CI: "1"
+    volumes:
+      - "../e2e:/e2e"
+      - "${QR_STACK_DIR}/out:/out"
+    networks: [proxy]
+
+networks:
+  proxy: !override
+    internal: true
+    name: qr-e2e-proxy

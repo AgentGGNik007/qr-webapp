@@ -1,0 +1,19 @@
+http:
+  routers:
+    app:
+      rule: "Host(`qr.framenode.net`) || Host(`admin.framenode.net`)"
+      entryPoints: [websecure]
+      service: app
+      tls: {}
+    shlink:
+      rule: "Host(`shlink.qr.framenode.net`)"
+      entryPoints: [websecure]
+      service: shlink
+      tls: {}
+  services:
+    app:
+      loadBalancer:
+        servers: [{ url: "http://app:8080" }]
+    shlink:
+      loadBalancer:
+        servers: [{ url: "http://shlink:8080" }]
