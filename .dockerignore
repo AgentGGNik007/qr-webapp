@@ -1,0 +1,14 @@
+# Whitelist: nur was hier steht, gelangt in den Build-Kontext
+*
+!backend/
+!frontend/
+!docs/rechtstexte/
+frontend/node_modules/
+frontend/dist/
+backend/internal/web/dist/*
+!backend/internal/web/dist/placeholder.txt
+# Laufzeitdaten und Secrets nie ins Image
+**/.env
+**/.env.*
+**/*.sqlite
+**/*.sqlite-*
